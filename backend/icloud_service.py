@@ -64,6 +64,25 @@ def authenticate(twofa_code=None):
             # Folder doesn't exist, create it
             api.drive.root.mkdir(folder_name)
             folder = api.drive.root[folder_name]
+        
+        # Create or get the admin folder inside 00_iCloud-Server
+        admin_folder_name = "admin"
+        try:
+            admin_folder = folder[admin_folder_name]
+        except KeyError:
+            # Admin folder doesn't exist, create it
+            folder.mkdir(admin_folder_name)
+            admin_folder = folder[admin_folder_name]
+            
+            # Create the subfolders inside admin folder
+            subfolders = ['my_media', 'teens', 'kids']
+            for subfolder_name in subfolders:
+                try:
+                    admin_folder[subfolder_name]
+                except KeyError:
+                    # Subfolder doesn't exist, create it
+                    admin_folder.mkdir(subfolder_name)
+        
         directory = folder_name
         refresh_files()
     return authenticated
