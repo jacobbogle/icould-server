@@ -16,6 +16,14 @@
 
 - [x] Ensure Documentation is Complete
 
+- [x] Simplify iCloud folder creation to main folders only (removed subfolder features)
+
+- [x] Update test script to verify main folder creation
+
+- [x] Fix import issues and ensure server runs without errors
+
+- [x] Create placeholder files in media subfolders
+
 - Work through each checklist item systematically.
 - Keep communication concise and focused.
 - Follow development best practices.

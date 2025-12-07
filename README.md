@@ -1,48 +1,80 @@
-# Family Media Server with iCloud Integration
+# iCloud Server
 
-A comprehensive Flask-based media server that integrates with iCloud Drive to provide family-shared access to audio files, ebooks, and documents with advanced user management, parental controls, and hierarchical account system.
+A Flask-based web application for managing iCloud Drive folders and user accounts with simplified folder creation.
 
 ## 🎵 Features
 
 ### Core Functionality
-- **iCloud Drive Integration**: Seamlessly access and download media files from iCloud Drive
-- **Multi-Format Support**: Audio (MP3, WAV, FLAC, AAC, OGG, M4A), Ebooks (EPUB, PDF), Documents
-- **Categorized Content**: Organized tabs for Audiobooks, Music, Ebooks, and Documents
-- **Bidirectional Sync**: Sync local files to iCloud and download from iCloud to local
+- **iCloud Drive Integration**: Seamlessly access and manage folders in iCloud Drive
+- **User Folder Creation**: Automatic creation of main user folders in iCloud Drive
+- **Real-Time Sync**: WebSocket-based synchronization with instant file updates
+- **Simplified Architecture**: Focused on basic user folder management without complex hierarchies
+
+### Real-Time Synchronization
+- **WebSocket Communication**: Bidirectional real-time communication between server and clients
+- **Instant File Updates**: Automatic UI updates when iCloud files change
+- **Manual Sync Control**: On-demand synchronization with visual feedback
+- **Auto-Sync Mode**: Configurable automatic background synchronization
+- **Connection Status**: Real-time connection monitoring and status indicators
 
 ### User Management System
-- **Hierarchical Accounts**: Admin, Parent, Single User, Kid, and Teen accounts
-- **Role-Based Access**: Different permissions and content restrictions per user type
-- **Parental Controls**: Kids and Teens have limited access compared to parents
-- **Account Limits**: Maximum 10 family accounts per parent user
+- **Basic Accounts**: Admin, Parent, and Single User accounts
+- **Role-Based Access**: Different permissions per user type
+- **Account Creation**: Streamlined creation of user accounts with automatic folder setup
 
 ### Security & Authentication
 - **Secure Login**: Session-based authentication with password hashing
 - **Double Password Confirmation**: All password changes and account creation require confirmation
 - **Admin Panel**: Complete user management interface for administrators
-- **Family Management**: Parents can manage their children's accounts
 
-### Family Features
-- **Unified Family Tab**: Combined Kids and Teens management in one interface
-- **Account Type Labels**: Clear identification of Kid vs Teen accounts
-- **Password Management**: Secure password changes for all account types
-- **Account Creation**: Streamlined creation of family member accounts
+## 🔄 WebSocket Real-Time Sync
+
+The application includes advanced WebSocket-based synchronization for improved iCloud integration:
+
+### WebSocket Features
+- **Real-Time Updates**: Instant UI updates when iCloud files change
+- **Manual Sync**: On-demand synchronization with progress feedback
+- **Auto-Sync Mode**: Configurable automatic background sync (default: 5 minutes)
+- **Connection Monitoring**: Real-time connection status and error reporting
+- **File Change Notifications**: Live notifications for file additions/changes
+
+### WebSocket Events
+- `connect`/`disconnect`: Connection status
+- `sync_started`: Manual sync initiated
+- `sync_completed`: Sync finished with file count updates
+- `sync_error`: Sync failures with error details
+- `file_change`: Individual file changes
+- `auto_sync_started`/`auto_sync_stopped`: Auto-sync status
+
+### Admin Controls
+Admin users see enhanced sync controls in the header:
+- **🔄 Refresh Files**: Traditional polling-based refresh
+- **⚡ Sync Now**: WebSocket-triggered manual sync
+- **▶️ Auto Sync**: Start automatic background sync
+- **⏹️ Stop Auto**: Stop automatic sync
+- **Status Indicator**: Real-time sync status display
+
+### Technical Implementation
+- **Flask-SocketIO**: Server-side WebSocket handling
+- **Socket.IO Client**: Browser-based real-time communication
+- **Threading**: Non-blocking sync operations
+- **Connection Pooling**: Efficient client management
+- **Error Recovery**: Automatic reconnection and retry logic
 
 ## 📁 Project Structure
 
 ```
 iCloud-Server/
 ├── backend/                          # Python application code
-│   ├── app.py                       # Main Flask application
+│   ├── app.py                       # Main Flask application with SocketIO
 │   ├── auth.py                      # Authentication & user management
 │   ├── routes.py                    # Route handlers & business logic
 │   ├── icloud_service.py            # iCloud Drive integration
+│   ├── websocket_service.py         # WebSocket sync service
 │   ├── config.py                    # Configuration & environment variables
 │   ├── requirements.txt             # Python dependencies
 │   ├── .env.example                 # Environment variables template
 │   ├── users.json                   # User account storage
-│   ├── kids.json                    # Kids account storage
-│   ├── teens.json                   # Teens account storage
 │   └── icloud_credentials.json      # iCloud authentication data
 ├── frontend/                        # Frontend assets
 │   ├── templates/                   # Jinja2 HTML templates
@@ -96,7 +128,85 @@ iCloud-Server/
 
 4. **Run the server:**
    ```bash
+   # On Windows
    python app.py
+
+   # On Linux/Mac
+   python app.py
+   ```
+   
+   **Note:** In production mode (`FLASK_ENV=production`), default accounts and local folders are created only on first install. iCloud folders are created in three phases when cloud service authentication succeeds:
+   
+   1. **Phase 1**: Creates the main user folder (`00_host`)
+   2. **Phase 2**: Creates organization folders (`kids`, `teens`, `my_media`) within `00_host` in parallel
+   3. **Phase 3**: For each organization folder, creates media folders (`audiobooks`, `ebooks`, `music`, `documents`) in parallel (3 sequential operations, each with 4 parallel folder creations)
+   
+   This optimized phased approach removes unnecessary accessibility checks and existence verification for maximum speed while maintaining iCloud eventual consistency compatibility. Failed operations (503 Service Unavailable) are automatically retried up to 3 times with 2-second delays.
+   
+   **Fast Method (Recommended):** The `fast` method uses the same three-phase structure but maximizes parallel processing within each phase:
+   - **Phase 1**: Creates `00_host` folder
+   - **Phase 2**: Creates all organization folders (`kids`, `teens`, `my_media`) in parallel (3 folders at once)
+   - **Phase 3**: Creates ALL media folders in one massive parallel operation (12 folders at once)
+   
+   This approach is significantly faster than the standard phased method while maintaining the same reliability through the same retry logic and iCloud eventual consistency handling.
+   
+   **Async Method (Experimental):** Uses Python's asyncio for parallel processing instead of threads. Maintains the same three-phase structure but processes operations concurrently using async/await patterns. May provide better performance in high-concurrency scenarios.
+   
+   **Concurrent Methods (Experimental):** Uses multiprocessing for true concurrent processing across CPU cores. Each folder creation runs in a separate process with its own iCloud authentication. Two variants available:
+   - `concurrent`: Uses three-phase structure with concurrent processing within each phase
+   - `concurrent-phase`: Same as `concurrent` (legacy naming)
+
+   ### Performance Comparison
+
+   | Method | Parallelism Type | Reliability | Speed | Use Case |
+   |--------|------------------|-------------|-------|----------|
+   | **Standard Phased** | Thread-based (4 folders/phase) | High | Moderate | Production default |
+   | **Fast Phased** | Thread-based (12 folders Phase 3) | High | Fast | Speed-optimized production |
+   | **Async Phased** | Async concurrent | High | Fast | High-concurrency scenarios |
+   | **Concurrent Phased** | Multi-process (up to 8 cores) | High | Fastest | Maximum parallel processing |
+   
+   **Note on iCloud Eventual Consistency:** Some folders may show creation confirmations but take time to appear in iCloud Drive. This is normal behavior - the folders are created successfully but may take time to sync across all devices.
+   
+   **Note on iCloud Eventual Consistency:** Some folders may show "Service Unavailable (503)" errors during creation but will appear in iCloud Drive shortly after. This is normal behavior - the folders are created successfully but may take time to sync across all devices.
+   
+   **Manual iCloud Folder Setup** (if needed):
+   ```bash
+   # Delete existing 00_host folder and wait 6 seconds (for testing)
+   python test_phased_icloud.py delete
+   
+   # Phase 1: Create 00_host folder
+   python test_phased_icloud.py phase1
+   
+   # Phase 2: Create organization folders in parallel
+   python test_phased_icloud.py phase2
+   
+   # Phase 3: Create media folders in parallel
+   python test_phased_icloud.py phase3
+   
+   # FAST METHOD (optimized phased approach - recommended for speed):
+   python test_phased_icloud.py fast
+   
+   # ASYNC METHOD (experimental - uses asyncio for parallel processing):
+   python test_phased_icloud.py async
+   
+   # CONCURRENT METHODS (experimental - uses multiprocessing for true concurrent processing):
+   python test_phased_icloud.py concurrent        # Massive parallel across all folders
+   python test_phased_icloud.py concurrent-phase  # Three-phase concurrent processing
+   ```
+   
+   **Alternative manual commands** (if test script not available):
+   ```bash
+   # Delete existing 00_host folder and wait 6 seconds (for testing)
+   python -c "from backend.host_account_setup import delete_host_icloud_folder; delete_host_icloud_folder()"
+   
+   # Phase 1: Create 00_host folder
+   python -c "from backend.host_account_setup import setup_host_cloud_folders_phase1; setup_host_cloud_folders_phase1()"
+   
+   # Phase 2: Create organization folders in parallel
+   python -c "from backend.host_account_setup import setup_host_cloud_folders_phase2; setup_host_cloud_folders_phase2()"
+   
+   # Phase 3: Create media folders in parallel
+   python -c "from backend.host_account_setup import setup_host_cloud_folders_phase3; setup_host_cloud_folders_phase3()"
    ```
 
 5. **Access the application:**
@@ -133,6 +243,60 @@ iCloud-Server/
 1. Ensure 2FA is enabled on your Apple ID
 2. First run may require manual 2FA verification in browser
 3. Credentials are securely stored locally
+
+### iCloud Folder Structure
+The application automatically creates main user folders in iCloud Drive:
+
+**Admin Structure** (created during iCloud authentication):
+```
+iCloud Drive/
+└── 00_iCloud-Server/
+    └── admin/
+```
+
+**User Folders** (created when users are added):
+```
+iCloud Drive/
+└── 00_iCloud-Server/
+    ├── admin/
+    ├── parent_user1/
+    ├── parent_user2/
+    ├── single_user1/
+    └── single_user2/
+```
+
+**User Structures** (created when new users are added):
+- **Parent Users**: Full structure with kids and teens folders
+- **Single Users**: Only my_media folder structure
+
+```
+iCloud Drive/
+└── 00_iCloud-Server/
+    ├── [username]_parent/           # For parent users
+    │   ├── my_media/               # Personal media
+    │   │   ├── audiobooks/
+    │   │   ├── documents/
+    │   │   ├── ebooks/
+    │   │   └── music/
+    │   ├── kids/                   # Family kids' media
+    │   │   ├── audiobooks/
+    │   │   ├── documents/
+    │   │   ├── ebooks/
+    │   │   └── music/
+    │   └── teens/                  # Family teens' media
+    │       ├── audiobooks/
+    │       ├── documents/
+    │       ├── ebooks/
+    │       └── music/
+    └── [username]_single/          # For single users
+        └── my_media/               # Personal media only
+            ├── audiobooks/
+            ├── documents/
+            ├── ebooks/
+            └── music/
+```
+
+This structure mirrors the local admin folder organization and ensures proper categorization of uploaded content.
 
 ### Environment Variables
 - `APPLE_ID`: Your Apple ID email

@@ -1,8 +1,13 @@
 <h2>Music</h2>
-{% if music %}
-{% for name in music %}
-<a href="/download/{{ name }}">{{ name }}</a><br>
+{% for user, files in music.items() %}
+{% if files %}
+<h3>{{ user }}</h3>
+{% for path in files %}
+{% set filename = path.split('/')[-1] %}
+<a href="/download/{{ filename }}">{{ path }}</a><br>
 {% endfor %}
-{% else %}
+{% endif %}
+{% endfor %}
+{% if not music %}
 <p>No music files found.</p>
 {% endif %}

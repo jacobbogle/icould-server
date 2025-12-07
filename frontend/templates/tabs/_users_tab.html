@@ -1,21 +1,27 @@
 <h2>User Management</h2>
 
 <h3>Create New User</h3>
-<form method="post" action="/" id="createUserForm">
-    <input type="hidden" name="action" value="create">
-    <label>Username: <input type="text" name="username" required></label><br>
-    <label>Password: <input type="password" name="password" required></label><br>
-    <label>Confirm Password: <input type="password" name="confirm_password" required></label><br>
+<div id="createUserForm">
+    <label>Username: <input type="text" id="createUsername" required></label><br>
+    <label>Password: <input type="password" id="createPassword" required></label><br>
+    <label>Confirm Password: <input type="password" id="createConfirmPassword" required></label><br>
     
     <div style="margin: 10px 0;">
-        <label><input type="checkbox" name="is_parent" value="true" id="isParentCheckbox"> Parent User</label><br>
-        <label><input type="checkbox" name="is_child" value="true" id="isChildCheckbox"> Child User</label><br>
-        <label><input type="checkbox" name="is_single" value="true" checked id="isSingleCheckbox"> Single User</label>
+        <label><input type="checkbox" id="isParentCheckbox"> Parent User</label><br>
+        <label><input type="checkbox" id="isChildCheckbox"> Child User</label><br>
+        <label><input type="checkbox" id="isSingleCheckbox" checked> Single User</label>
+    </div>
+    
+    <div id="folderOptions" style="margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px; background: #f9f9f9;">
+        <strong>Folder Creation Options:</strong><br>
+        <label><input type="checkbox" id="createLocalFoldersCheckbox" checked> Create Local Folders</label><br>
+        <label><input type="checkbox" id="createIcloudFoldersCheckbox"> Create iCloud Folders</label><br>
+        <small style="color: #666;">Note: iCloud folders require iCloud to be connected</small>
     </div>
     
     <div id="childOptions" style="display: none; margin: 10px 0; padding: 10px; border: 1px solid #ccc; border-radius: 5px;">
         <label>Parent User: 
-            <select name="parent_username" required>
+            <select id="parentUsername">
                 <option value="">Select Parent</option>
                 {% for parent in organized_users.regular_users %}
                 <option value="{{ parent }}">{{ parent }}</option>
@@ -24,13 +30,13 @@
         </label><br>
         
         <div style="margin-top: 10px;">
-            <label><input type="checkbox" name="is_kid" value="true" id="isKidCheckbox"> Kid</label>
-            <label style="margin-left: 20px;"><input type="checkbox" name="is_teen" value="true" id="isTeenCheckbox"> Teen</label>
+            <label><input type="checkbox" id="isKidCheckbox"> Kid</label>
+            <label style="margin-left: 20px;"><input type="checkbox" id="isTeenCheckbox"> Teen</label>
         </div>
     </div>
     
-    <button type="submit">Create User</button>
-</form>
+    <button type="button" onclick="createUser()">Create User</button>
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -40,75 +46,66 @@ document.addEventListener('DOMContentLoaded', function() {
     const childOptions = document.getElementById('childOptions');
     const isKidCheckbox = document.getElementById('isKidCheckbox');
     const isTeenCheckbox = document.getElementById('isTeenCheckbox');
-    const form = document.getElementById('createUserForm');
     
     const checkboxes = [isParentCheckbox, isChildCheckbox, isSingleCheckbox];
     
     function updateForm() {
         const isChild = isChildCheckbox.checked;
+        const parentSelect = document.getElementById('parentUsername');
+        const folderOptions = document.getElementById('folderOptions');
         
         if (isChild) {
             childOptions.style.display = 'block';
+            if (parentSelect) parentSelect.setAttribute('required', 'required');
+            if (folderOptions) folderOptions.style.display = 'none';
         } else {
             childOptions.style.display = 'none';
+            if (parentSelect) parentSelect.removeAttribute('required');
+            if (folderOptions) folderOptions.style.display = 'block';
+            // Clear child-specific fields when child is not selected
+            if (parentSelect) parentSelect.value = '';
+            isKidCheckbox.checked = false;
+            isTeenCheckbox.checked = false;
         }
-    }
-    
-    function validateForm(e) {
-        const checkedBoxes = checkboxes.filter(cb => cb.checked);
-        
-        if (checkedBoxes.length === 0) {
-            alert('Please select a user type: Parent, Child, or Single.');
-            e.preventDefault();
-            return false;
-        }
-        
-        if (checkedBoxes.length > 1) {
-            alert('Please select only one user type.');
-            e.preventDefault();
-            return false;
-        }
-        
-        const isChild = isChildCheckbox.checked;
-        if (isChild) {
-            const parentSelect = document.querySelector('select[name="parent_username"]');
-            const isKid = isKidCheckbox.checked;
-            const isTeen = isTeenCheckbox.checked;
-            
-            if (!parentSelect.value) {
-                alert('Please select a parent user for the child account.');
-                e.preventDefault();
-                return false;
-            }
-            if (!isKid && !isTeen) {
-                alert('Please select whether this child is a Kid or Teen.');
-                e.preventDefault();
-                return false;
-            }
-            if (isKid && isTeen) {
-                alert('Please select only one: Kid or Teen.');
-                e.preventDefault();
-                return false;
-            }
-        }
-        
-        return true;
     }
     
     // Handle mutually exclusive checkbox selection
     checkboxes.forEach(checkbox => {
-        checkbox.addEventListener('change', function() {
-            if (this.checked) {
-                // Uncheck all other checkboxes
-                checkboxes.forEach(cb => {
-                    if (cb !== this) cb.checked = false;
-                });
-            }
-            updateForm();
-        });
+        if (checkbox) {
+            checkbox.addEventListener('change', function() {
+                if (this.checked) {
+                    // Uncheck all other checkboxes
+                    checkboxes.forEach(cb => {
+                        if (cb && cb !== this) {
+                            cb.checked = false;
+                        }
+                    });
+                }
+                updateForm();
+            });
+        }
     });
     
-    form.addEventListener('submit', validateForm);
+    // Initialize form state
+    updateForm();
+    
+    // Ensure at least one checkbox is checked (default to Single if none are checked)
+    const hasChecked = checkboxes.some(cb => cb && cb.checked);
+    if (!hasChecked && isSingleCheckbox) {
+        isSingleCheckbox.checked = true;
+    }
+    
+    // Listen for operation results
+    socket.on('operation_result', function(data) {
+        const { action, success, message } = data;
+        if (success) {
+            showNotification(message, 'success');
+            // Refresh the page to update the user list
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showNotification(message, 'error');
+        }
+    });
 });
 
 // Password validation function
@@ -123,36 +120,219 @@ function validatePasswordForm(form) {
     return true;
 }
 
-// Add password validation to all password change forms
-document.addEventListener('DOMContentLoaded', function() {
-    const passwordForms = document.querySelectorAll('form input[name="new_password"]');
-    passwordForms.forEach(function(input) {
-        const form = input.closest('form');
-        if (form) {
-            form.addEventListener('submit', function(e) {
-                if (!validatePasswordForm(form)) {
-                    e.preventDefault();
-                    return false;
-                }
-            });
+// Create user function
+function createUser() {
+    const username = document.getElementById('createUsername').value;
+    const password = document.getElementById('createPassword').value;
+    const confirmPassword = document.getElementById('createConfirmPassword').value;
+    
+    // Get checkbox elements with error checking
+    const isParentCheckbox = document.getElementById('isParentCheckbox');
+    const isChildCheckbox = document.getElementById('isChildCheckbox');
+    const isSingleCheckbox = document.getElementById('isSingleCheckbox');
+    
+    if (!isParentCheckbox || !isChildCheckbox || !isSingleCheckbox) {
+        alert('Error: Could not find user type checkboxes. Please refresh the page.');
+        return;
+    }
+    
+    const isParent = isParentCheckbox.checked;
+    const isChild = isChildCheckbox.checked;
+    const isSingle = isSingleCheckbox.checked;
+    const createLocalFolders = document.getElementById('createLocalFoldersCheckbox')?.checked || false;
+    const createIcloudFolders = document.getElementById('createIcloudFoldersCheckbox')?.checked || false;
+    
+    // Debug logging
+    console.log('Creating user with type:', isParent ? 'parent' : isChild ? 'child' : 'single');
+    
+    if (!username || !password || !confirmPassword) {
+        alert('Please fill in all fields.');
+        return;
+    }
+    
+    if (password !== confirmPassword) {
+        alert('Passwords do not match.');
+        return;
+    }
+    
+    const checkedBoxes = [isParent, isChild, isSingle].filter(Boolean);
+    
+    if (checkedBoxes.length === 0) {
+        alert('Please select a user type: Parent, Child, or Single.');
+        return;
+    }
+    
+    // If multiple checkboxes are checked (shouldn't happen with event handlers, but just in case)
+    if (checkedBoxes.length > 1) {
+        console.warn('Multiple user types selected, using first one');
+        // Force only the first checked one to be true
+        if (isParent) {
+            isChild = false;
+            isSingle = false;
+        } else if (isChild) {
+            isSingle = false;
         }
+        // isSingle is already handled by the above
+    }
+    
+    // Validate folder creation options (skip for child users)
+    if (!isChild && !createLocalFolders && !createIcloudFolders) {
+        alert('Please select at least one folder creation option: Local Folders or iCloud Folders.');
+        return;
+    }
+    
+    let userType = 'single';
+    if (isParent) userType = 'parent';
+    if (isChild) {
+        const parentUsername = document.getElementById('parentUsername').value;
+        const isKid = document.getElementById('isKidCheckbox').checked;
+        const isTeen = document.getElementById('isTeenCheckbox').checked;
+        
+        if (!parentUsername) {
+            alert('Please select a parent user for the child account.');
+            return;
+        }
+        if (!isKid && !isTeen) {
+            alert('Please select whether this child is a Kid or Teen.');
+            return;
+        }
+        if (isKid && isTeen) {
+            alert('Please select only one: Kid or Teen.');
+            return;
+        }
+        
+        // For child, emit create_kid or create_teen
+        const action = isKid ? 'create_kid' : 'create_teen';
+        const childUsername = username;
+        console.log('About to emit', action, 'for child:', {
+            parent_username: parentUsername,
+            [isKid ? 'kid_username' : 'teen_username']: childUsername,
+            password: password,
+            confirm_password: confirmPassword,
+            create_local_folders: createLocalFolders,
+            create_icloud_folders: createIcloudFolders
+        });
+        
+        if (!socket || !socket.connected) {
+            console.log('WebSocket not available, using HTTP fallback for child');
+            // Fallback to HTTP POST if WebSocket is not available
+            createChildHTTP(action, {
+                parent_username: parentUsername,
+                [isKid ? 'kid_username' : 'teen_username']: childUsername,
+                password: password,
+                confirm_password: confirmPassword,
+                create_local_folders: createLocalFolders,
+                create_icloud_folders: createIcloudFolders
+            });
+            return;
+        }
+        
+        socket.emit(action, {
+            parent_username: parentUsername,
+            [isKid ? 'kid_username' : 'teen_username']: childUsername,
+            password: password,
+            confirm_password: confirmPassword,
+            create_local_folders: createLocalFolders,
+            create_icloud_folders: createIcloudFolders
+        });
+        
+        console.log('Emitted', action, 'event for child');
+        return;
+    }
+    
+    // For regular user
+    console.log('About to emit create_user:', {
+        username: username,
+        password: password,
+        confirm_password: confirmPassword,
+        user_type: userType,
+        create_local_folders: createLocalFolders,
+        create_icloud_folders: createIcloudFolders
     });
     
-    // Add password validation to create user form
-    const createUserForm = document.getElementById('createUserForm');
-    if (createUserForm) {
-        createUserForm.addEventListener('submit', function(e) {
-            const password = createUserForm.querySelector('input[name="password"]');
-            const confirmPassword = createUserForm.querySelector('input[name="confirm_password"]');
-            
-            if (password && confirmPassword && password.value !== confirmPassword.value) {
-                alert('Passwords do not match. Please try again.');
-                e.preventDefault();
-                return false;
-            }
+    if (!socket || !socket.connected) {
+        console.log('WebSocket not available, using HTTP fallback');
+        // Fallback to HTTP POST if WebSocket is not available
+        createUserHTTP({
+            username: username,
+            password: password,
+            confirm_password: confirmPassword,
+            user_type: userType,
+            create_local_folders: createLocalFolders,
+            create_icloud_folders: createIcloudFolders
         });
+        return;
     }
-});
+    
+    socket.emit('create_user', {
+        username: username,
+        password: password,
+        confirm_password: confirmPassword,
+        user_type: userType,
+        create_local_folders: createLocalFolders,
+        create_icloud_folders: createIcloudFolders
+    });
+    
+    console.log('Emitted create_user event');
+}
+
+// Create user via HTTP fallback
+function createUserHTTP(data) {
+    console.log('Creating user via HTTP:', data);
+    
+    fetch('/api/create_user', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data),
+        credentials: 'same-origin'  // Include cookies for session authentication
+    })
+    .then(response => response.json())
+    .then(result => {
+        console.log('HTTP response:', result);
+        if (result.success) {
+            showNotification(result.message, 'success');
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showNotification(result.message, 'error');
+        }
+    })
+    .catch(error => {
+        console.error('HTTP error:', error);
+        showNotification('Failed to create user: ' + error.message, 'error');
+    });
+}
+
+// Create child user via HTTP fallback
+function createChildHTTP(action, data) {
+    console.log('Creating child via HTTP:', action, data);
+    
+    const endpoint = action === 'create_kid' ? '/api/create_kid' : '/api/create_teen';
+    
+    fetch(endpoint, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data),
+        credentials: 'same-origin'  // Include cookies for session authentication
+    })
+    .then(response => response.json())
+    .then(result => {
+        console.log('HTTP response:', result);
+        if (result.success) {
+            showNotification(result.message, 'success');
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showNotification(result.message, 'error');
+        }
+    })
+    .catch(error => {
+        console.error('HTTP error:', error);
+        showNotification('Failed to create child: ' + error.message, 'error');
+    });
+}
 </script>
 
 <h3>Existing Users</h3>
@@ -166,32 +346,40 @@ document.addEventListener('DOMContentLoaded', function() {
     {% endfor %}
 </ul>
 
+<h4>Host Account</h4>
+<ul>
+    {% for host_user in organized_users.host %}
+    <li>
+        <strong>{{ host_user }}</strong> (Host - Demo Account)
+        <button type="button" onclick="togglePasswordChange('{{ host_user }}')">Change Password</button>
+        <div id="password-change-{{ host_user }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
+            <label>New Password: <input type="password" id="new-password-{{ host_user }}" required></label>
+            <label>Confirm Password: <input type="password" id="confirm-password-{{ host_user }}" required></label>
+            <button type="button" onclick="changeUserPassword('{{ host_user }}')">Update</button>
+            <button type="button" onclick="togglePasswordChange('{{ host_user }}')">Cancel</button>
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+
 <h4>Regular User Accounts</h4>
 <ul>
     {% for user in organized_users.regular_users %}
     <li>
         <strong>{{ user }}</strong>
         <button type="button" onclick="togglePasswordChange('{{ user }}')">Change Password</button>
-        <form method="post" action="/" style="display:inline;">
-            <input type="hidden" name="action" value="delete">
-            <input type="hidden" name="username" value="{{ user }}">
-            <button type="submit" onclick="return confirm('Are you sure you want to delete {{ user }}?')">Delete</button>
-        </form>
+        <button type="button" onclick="deleteUser('{{ user }}')">Delete</button>
         <div id="password-change-{{ user }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
-            <form method="post" action="/" style="display: inline;">
-                <input type="hidden" name="action" value="change_user_password">
-                <input type="hidden" name="target_username" value="{{ user }}">
-                <label>New Password: <input type="password" name="new_password" required></label>
-                <label>Confirm Password: <input type="password" name="confirm_password" required></label>
-                <button type="submit">Update</button>
-                <button type="button" onclick="togglePasswordChange('{{ user }}')">Cancel</button>
-            </form>
+            <label>New Password: <input type="password" id="new-password-{{ user }}" required></label>
+            <label>Confirm Password: <input type="password" id="confirm-password-{{ user }}" required></label>
+            <button type="button" onclick="changeUserPassword('{{ user }}')">Update</button>
+            <button type="button" onclick="togglePasswordChange('{{ user }}')">Cancel</button>
         </div>
     </li>
     {% endfor %}
 </ul>
 
-<h4>Family Accounts</h4>
+<!-- Display family accounts (parents with children) in regular user accounts section -->
 {% for parent, accounts in organized_users.family_accounts.items() %}
 <div style="margin-bottom: 20px; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
     <h5>Parent: <strong>{{ parent }}</strong> <em>({{ accounts.kids|length + accounts.teens|length }} accounts)</em></h5>
@@ -204,20 +392,12 @@ document.addEventListener('DOMContentLoaded', function() {
             <li>
                 {{ kid }}
                 <button type="button" onclick="togglePasswordChange('kid-{{ parent }}-{{ kid }}')">Change Password</button>
-                <form method="post" action="/" style="display:inline;">
-                    <input type="hidden" name="action" value="delete_kid">
-                    <input type="hidden" name="kid_username" value="{{ kid }}">
-                    <button type="submit" onclick="return confirm('Are you sure you want to delete kid {{ kid }}?')">Delete</button>
-                </form>
+                <button type="button" onclick="deleteKid('{{ kid }}')">Delete</button>
                 <div id="password-change-kid-{{ parent }}-{{ kid }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
-                    <form method="post" action="/" style="display: inline;">
-                        <input type="hidden" name="action" value="change_kid_password">
-                        <input type="hidden" name="kid_username" value="{{ kid }}">
-                        <label>New Password: <input type="password" name="new_password" required></label>
-                        <label>Confirm Password: <input type="password" name="confirm_password" required></label>
-                        <button type="submit">Update</button>
-                        <button type="button" onclick="togglePasswordChange('kid-{{ parent }}-{{ kid }}')">Cancel</button>
-                    </form>
+                    <label>New Password: <input type="password" id="new-password-kid-{{ kid }}" required></label>
+                    <label>Confirm Password: <input type="password" id="confirm-password-kid-{{ kid }}" required></label>
+                    <button type="button" onclick="changeKidPassword('{{ kid }}')">Update</button>
+                    <button type="button" onclick="togglePasswordChange('kid-{{ parent }}-{{ kid }}')">Cancel</button>
                 </div>
             </li>
             {% endfor %}
@@ -233,20 +413,12 @@ document.addEventListener('DOMContentLoaded', function() {
             <li>
                 {{ teen }}
                 <button type="button" onclick="togglePasswordChange('teen-{{ parent }}-{{ teen }}')">Change Password</button>
-                <form method="post" action="/" style="display:inline;">
-                    <input type="hidden" name="action" value="delete_teen">
-                    <input type="hidden" name="teen_username" value="{{ teen }}">
-                    <button type="submit" onclick="return confirm('Are you sure you want to delete teen {{ teen }}?')">Delete</button>
-                </form>
+                <button type="button" onclick="deleteTeen('{{ teen }}')">Delete</button>
                 <div id="password-change-teen-{{ parent }}-{{ teen }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
-                    <form method="post" action="/" style="display: inline;">
-                        <input type="hidden" name="action" value="change_teen_password">
-                        <input type="hidden" name="teen_username" value="{{ teen }}">
-                        <label>New Password: <input type="password" name="new_password" required></label>
-                        <label>Confirm Password: <input type="password" name="confirm_password" required></label>
-                        <button type="submit">Update</button>
-                        <button type="button" onclick="togglePasswordChange('teen-{{ parent }}-{{ teen }}')">Cancel</button>
-                    </form>
+                    <label>New Password: <input type="password" id="new-password-teen-{{ teen }}" required></label>
+                    <label>Confirm Password: <input type="password" id="confirm-password-teen-{{ teen }}" required></label>
+                    <button type="button" onclick="changeTeenPassword('{{ teen }}')">Update</button>
+                    <button type="button" onclick="togglePasswordChange('teen-{{ parent }}-{{ teen }}')">Cancel</button>
                 </div>
             </li>
             {% endfor %}
@@ -260,5 +432,114 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
     {% endif %}
 </div>
-{% endfor %}</content>
-<parameter name="filePath">c:\Users\Bogle\Documents\Dev\iCloud-Server\frontend\templates\tabs\_users_tab.html
+{% endfor %}
+
+<script>
+// Password validation function
+function validatePasswordForm(form) {
+    const newPassword = form.querySelector('input[name="new_password"]');
+    const confirmPassword = form.querySelector('input[name="confirm_password"]');
+    
+    if (newPassword && confirmPassword && newPassword.value !== confirmPassword.value) {
+        alert('Passwords do not match. Please try again.');
+        return false;
+    }
+    return true;
+}
+document.addEventListener('DOMContentLoaded', function() {
+    const passwordForms = document.querySelectorAll('input[id^="new-password-"]');
+    passwordForms.forEach(function(input) {
+        const container = input.closest('.password-change-dropdown');
+        if (container) {
+            const updateButton = container.querySelector('button[type="button"]:first-of-type');
+            if (updateButton) {
+                updateButton.addEventListener('click', function(e) {
+                    const newPass = container.querySelector('input[id^="new-password-"]');
+                    const confirmPass = container.querySelector('input[id^="confirm-password-"]');
+                    if (newPass && confirmPass && newPass.value !== confirmPass.value) {
+                        alert('Passwords do not match. Please try again.');
+                        e.preventDefault();
+                        return false;
+                    }
+                });
+            }
+        }
+    });
+    
+    // Add password validation to create user form
+    const createButton = document.querySelector('#createUserForm button');
+    if (createButton) {
+        createButton.addEventListener('click', function(e) {
+            const password = document.getElementById('createPassword');
+            const confirmPassword = document.getElementById('createConfirmPassword');
+            
+            if (password && confirmPassword && password.value !== confirmPassword.value) {
+                alert('Passwords do not match. Please try again.');
+                e.preventDefault();
+                return false;
+            }
+        });
+    }
+});
+
+// User management functions
+function deleteUser(username) {
+    if (confirm(`Are you sure you want to delete ${username}?`)) {
+        socket.emit('delete_user', { username: username });
+    }
+}
+
+function changeUserPassword(targetUsername) {
+    const newPassword = document.getElementById(`new-password-${targetUsername}`).value;
+    const confirmPassword = document.getElementById(`confirm-password-${targetUsername}`).value;
+    if (newPassword !== confirmPassword) {
+        alert('Passwords do not match.');
+        return;
+    }
+    socket.emit('change_user_password', {
+        target_username: targetUsername,
+        new_password: newPassword,
+        confirm_password: confirmPassword
+    });
+}
+
+function deleteKid(kidUsername) {
+    if (confirm(`Are you sure you want to delete kid ${kidUsername}?`)) {
+        socket.emit('delete_kid', { kid_username: kidUsername });
+    }
+}
+
+function changeKidPassword(kidUsername) {
+    const newPassword = document.getElementById(`new-password-kid-${kidUsername}`).value;
+    const confirmPassword = document.getElementById(`confirm-password-kid-${kidUsername}`).value;
+    if (newPassword !== confirmPassword) {
+        alert('Passwords do not match.');
+        return;
+    }
+    socket.emit('change_kid_password', {
+        kid_username: kidUsername,
+        new_password: newPassword,
+        confirm_password: confirmPassword
+    });
+}
+
+function deleteTeen(teenUsername) {
+    if (confirm(`Are you sure you want to delete teen ${teenUsername}?`)) {
+        socket.emit('delete_teen', { teen_username: teenUsername });
+    }
+}
+
+function changeTeenPassword(teenUsername) {
+    const newPassword = document.getElementById(`new-password-teen-${teenUsername}`).value;
+    const confirmPassword = document.getElementById(`confirm-password-teen-${teenUsername}`).value;
+    if (newPassword !== confirmPassword) {
+        alert('Passwords do not match.');
+        return;
+    }
+    socket.emit('change_teen_password', {
+        teen_username: teenUsername,
+        new_password: newPassword,
+        confirm_password: confirmPassword
+    });
+}
+</script>

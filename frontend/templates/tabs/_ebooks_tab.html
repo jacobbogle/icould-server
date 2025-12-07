@@ -1,8 +1,13 @@
 <h2>Ebooks</h2>
-{% if ebooks %}
-{% for name in ebooks %}
-<a href="/download/{{ name }}">{{ name }}</a><br>
+{% for user, files in ebooks.items() %}
+{% if files %}
+<h3>{{ user }}</h3>
+{% for path in files %}
+{% set filename = path.split('/')[-1] %}
+<a href="/download/{{ filename }}">{{ path }}</a><br>
 {% endfor %}
-{% else %}
+{% endif %}
+{% endfor %}
+{% if not ebooks %}
 <p>No ebooks found.</p>
 {% endif %}

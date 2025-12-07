@@ -2,25 +2,24 @@
 
 <h3>Create New Family Account</h3>
 <p><strong>Family Accounts: {{ kids|length + teens|length }}/10</strong></p>
-<form method="post" action="/" id="createFamilyForm">
-    <input type="hidden" name="action" value="create_family_account">
-    <label>Username: <input type="text" name="family_username" required {% if kids|length + teens|length >= 10 %}disabled{% endif %}></label><br>
-    <label>Password: <input type="password" name="password" required {% if kids|length + teens|length >= 10 %}disabled{% endif %}></label><br>
-    <label>Confirm Password: <input type="password" name="confirm_password" required {% if kids|length + teens|length >= 10 %}disabled{% endif %}></label><br>
+<div id="createFamilyForm">
+    <label>Username: <input type="text" id="family_username" required {% if kids|length + teens|length >= 10 %}disabled{% endif %}></label><br>
+    <label>Password: <input type="password" id="family_password" required {% if kids|length + teens|length >= 10 %}disabled{% endif %}></label><br>
+    <label>Confirm Password: <input type="password" id="family_confirm_password" required {% if kids|length + teens|length >= 10 %}disabled{% endif %}></label><br>
 
     <div style="margin: 10px 0;">
-        <label><input type="checkbox" name="is_kid" value="true" id="isKidCheckbox"> Kid</label>
-        <label style="margin-left: 20px;"><input type="checkbox" name="is_teen" value="true" id="isTeenCheckbox"> Teen</label>
+        <label><input type="checkbox" id="is_kid_checkbox" value="true"> Kid</label>
+        <label style="margin-left: 20px;"><input type="checkbox" id="is_teen_checkbox" value="true"> Teen</label>
     </div>
 
-    <button type="submit" {% if kids|length + teens|length >= 10 %}disabled{% endif %}>
+    <button type="button" onclick="createFamilyAccount()" {% if kids|length + teens|length >= 10 %}disabled{% endif %}>
         {% if kids|length + teens|length >= 10 %}
             Account Limit Reached (10 max)
         {% else %}
             Create Family Account
         {% endif %}
     </button>
-</form>
+</div>
 
 <h3>Existing Family Accounts</h3>
 
@@ -30,22 +29,14 @@
     <ul>
         {% for kid in kids %}
         <li>
-            {{ kid }} <em>(Kid)</em>
-            <button type="button" onclick="togglePasswordChange('kid-{{ kid }}')">Change Password</button>
-            <form method="post" action="/" style="display:inline;">
-                <input type="hidden" name="action" value="delete_kid">
-                <input type="hidden" name="kid_username" value="{{ kid }}">
-                <button type="submit" onclick="return confirm('Are you sure you want to delete kid {{ kid }}?')">Delete</button>
-            </form>
-            <div id="password-change-kid-{{ kid }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
-                <form method="post" action="/" style="display: inline;">
-                    <input type="hidden" name="action" value="change_kid_password">
-                    <input type="hidden" name="kid_username" value="{{ kid }}">
-                    <label>New Password: <input type="password" name="new_password" required></label>
-                    <label>Confirm Password: <input type="password" name="confirm_password" required></label>
-                    <button type="submit">Update</button>
-                    <button type="button" onclick="togglePasswordChange('kid-{{ kid }}')">Cancel</button>
-                </form>
+            {{ kid.username }} <em>(Kid{% if username == 'admin' %} - Parent: {{ kid.parent }}{% endif %})</em>
+            <button type="button" onclick="togglePasswordChange('kid-{{ kid.username }}')">Change Password</button>
+            <button type="button" onclick="deleteKid('{{ kid.username }}')">Delete</button>
+            <div id="password-change-kid-{{ kid.username }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
+                <label>New Password: <input type="password" id="new-password-kid-{{ kid.username }}" required></label>
+                <label>Confirm Password: <input type="password" id="confirm-password-kid-{{ kid.username }}" required></label>
+                <button type="button" onclick="changeKidPassword('{{ kid.username }}')">Update</button>
+                <button type="button" onclick="togglePasswordChange('kid-{{ kid.username }}')">Cancel</button>
             </div>
         </li>
         {% endfor %}
@@ -59,22 +50,14 @@
     <ul>
         {% for teen in teens %}
         <li>
-            {{ teen }} <em>(Teen)</em>
-            <button type="button" onclick="togglePasswordChange('teen-{{ teen }}')">Change Password</button>
-            <form method="post" action="/" style="display:inline;">
-                <input type="hidden" name="action" value="delete_teen">
-                <input type="hidden" name="teen_username" value="{{ teen }}">
-                <button type="submit" onclick="return confirm('Are you sure you want to delete teen {{ teen }}?')">Delete</button>
-            </form>
-            <div id="password-change-teen-{{ teen }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
-                <form method="post" action="/" style="display: inline;">
-                    <input type="hidden" name="action" value="change_teen_password">
-                    <input type="hidden" name="teen_username" value="{{ teen }}">
-                    <label>New Password: <input type="password" name="new_password" required></label>
-                    <label>Confirm Password: <input type="password" name="confirm_password" required></label>
-                    <button type="submit">Update</button>
-                    <button type="button" onclick="togglePasswordChange('teen-{{ teen }}')">Cancel</button>
-                </form>
+            {{ teen.username }} <em>(Teen{% if username == 'admin' %} - Parent: {{ teen.parent }}{% endif %})</em>
+            <button type="button" onclick="togglePasswordChange('teen-{{ teen.username }}')">Change Password</button>
+            <button type="button" onclick="deleteTeen('{{ teen.username }}')">Delete</button>
+            <div id="password-change-teen-{{ teen.username }}" class="password-change-dropdown" style="display: none; margin-top: 5px;">
+                <label>New Password: <input type="password" id="new-password-teen-{{ teen.username }}" required></label>
+                <label>Confirm Password: <input type="password" id="confirm-password-teen-{{ teen.username }}" required></label>
+                <button type="button" onclick="changeTeenPassword('{{ teen.username }}')">Update</button>
+                <button type="button" onclick="togglePasswordChange('teen-{{ teen.username }}')">Cancel</button>
             </div>
         </li>
         {% endfor %}
@@ -89,53 +72,85 @@
 {% endif %}
 
 <script>
-// Password validation function
-function validatePasswordForm(form) {
-    const newPassword = form.querySelector('input[name="new_password"]');
-    const confirmPassword = form.querySelector('input[name="confirm_password"]');
-
-    if (newPassword && confirmPassword && newPassword.value !== confirmPassword.value) {
-        alert('Passwords do not match. Please try again.');
-        return false;
+function createFamilyAccount() {
+    const username = document.getElementById('family_username').value;
+    const password = document.getElementById('family_password').value;
+    const confirmPassword = document.getElementById('family_confirm_password').value;
+    const isKid = document.getElementById('is_kid_checkbox').checked;
+    const isTeen = document.getElementById('is_teen_checkbox').checked;
+    
+    if (!username || !password || !confirmPassword) {
+        alert('Please fill in all fields');
+        return;
     }
-    return true;
+    
+    if (password !== confirmPassword) {
+        alert('Passwords do not match');
+        return;
+    }
+    
+    if (!isKid && !isTeen) {
+        alert('Please select whether this is a Kid or Teen account');
+        return;
+    }
+    
+    if (isKid && isTeen) {
+        alert('Please select only one: Kid or Teen');
+        return;
+    }
+    
+    const action = isKid ? 'create_kid' : 'create_teen';
+    socket.emit(action, {
+        [isKid ? 'kid_username' : 'teen_username']: username,
+        password: password,
+        confirm_password: confirmPassword
+    });
 }
 
-// Family account creation validation
-function validateFamilyForm(e) {
-    const isKid = document.getElementById('isKidCheckbox').checked;
-    const isTeen = document.getElementById('isTeenCheckbox').checked;
-
-    if (!isKid && !isTeen) {
-        alert('Please select whether this is a Kid or Teen account.');
-        e.preventDefault();
-        return false;
+function deleteKid(kidUsername) {
+    if (confirm(`Are you sure you want to delete kid ${kidUsername}?`)) {
+        socket.emit('delete_kid', { kid_username: kidUsername });
     }
+}
 
-    if (isKid && isTeen) {
-        alert('Please select only one: Kid or Teen.');
-        e.preventDefault();
-        return false;
+function deleteTeen(teenUsername) {
+    if (confirm(`Are you sure you want to delete teen ${teenUsername}?`)) {
+        socket.emit('delete_teen', { teen_username: teenUsername });
     }
+}
 
-    // Validate passwords
-    const password = document.querySelector('input[name="password"]');
-    const confirmPassword = document.querySelector('input[name="confirm_password"]');
-
-    if (password && confirmPassword && password.value !== confirmPassword.value) {
-        alert('Passwords do not match. Please try again.');
-        e.preventDefault();
-        return false;
+function changeKidPassword(kidUsername) {
+    const newPassword = document.getElementById(`new-password-kid-${kidUsername}`).value;
+    const confirmPassword = document.getElementById(`confirm-password-kid-${kidUsername}`).value;
+    if (newPassword !== confirmPassword) {
+        alert('Passwords do not match');
+        return;
     }
+    socket.emit('change_kid_password', {
+        kid_username: kidUsername,
+        new_password: newPassword,
+        confirm_password: confirmPassword
+    });
+}
 
-    return true;
+function changeTeenPassword(teenUsername) {
+    const newPassword = document.getElementById(`new-password-teen-${teenUsername}`).value;
+    const confirmPassword = document.getElementById(`confirm-password-teen-${teenUsername}`).value;
+    if (newPassword !== confirmPassword) {
+        alert('Passwords do not match');
+        return;
+    }
+    socket.emit('change_teen_password', {
+        teen_username: teenUsername,
+        new_password: newPassword,
+        confirm_password: confirmPassword
+    });
 }
 
 // Handle mutually exclusive checkboxes
 document.addEventListener('DOMContentLoaded', function() {
-    const isKidCheckbox = document.getElementById('isKidCheckbox');
-    const isTeenCheckbox = document.getElementById('isTeenCheckbox');
-    const createFamilyForm = document.getElementById('createFamilyForm');
+    const isKidCheckbox = document.getElementById('is_kid_checkbox');
+    const isTeenCheckbox = document.getElementById('is_teen_checkbox');
 
     const checkboxes = [isKidCheckbox, isTeenCheckbox];
 
@@ -149,25 +164,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
-
-    // Add password validation to all password change forms
-    const passwordForms = document.querySelectorAll('form input[name="new_password"]');
-    passwordForms.forEach(function(input) {
-        const form = input.closest('form');
-        if (form) {
-            form.addEventListener('submit', function(e) {
-                if (!validatePasswordForm(form)) {
-                    e.preventDefault();
-                    return false;
-                }
-            });
-        }
-    });
-
-    // Add validation to create family form
-    if (createFamilyForm) {
-        createFamilyForm.addEventListener('submit', validateFamilyForm);
-    }
 });
 </script></content>
 <parameter name="filePath">c:\Users\Bogle\Documents\Dev\iCloud-Server\frontend\templates\tabs\_family_tab.html
